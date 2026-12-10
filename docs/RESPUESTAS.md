@@ -14,7 +14,7 @@ docker compose up --build
 
 ### 1. Despliegue para el grupo
 
-**Dónde.** En un proveedor de nube con región en Sudamérica, como AWS São Paulo o Azure Brasil. Para Quito, Bogotá y Lima la latencia es similar desde esa región, y no hace falta un servidor en cada país. Para el tamaño del grupo (unas 35 personas) basta un servidor virtual pequeño con Docker y la base en un servicio administrado (Amazon RDS o Azure Database for PostgreSQL), que trae respaldos y parches automáticos. Si el grupo ya tiene Microsoft 365, Azure simplifica el acceso con las mismas cuentas.
+**Dónde.** En la nube, en una región de Sudamérica (AWS São Paulo o Azure Brasil), con latencia similar desde Quito, Bogotá y Lima. Para unas 35 personas basta un servidor virtual pequeño con Docker y la base en un servicio administrado (Amazon RDS o Azure Database for PostgreSQL), con respaldos y parches automáticos.
 
 **HTTPS.** Un proxy inverso (Nginx o Caddy) delante de la aplicación, con certificado gratuito de Let's Encrypt y renovación automática. HTTP redirige siempre a HTTPS.
 
@@ -23,9 +23,9 @@ docker compose up --build
 **Red.**
 - Solo los puertos 443 (y 80 para redirigir) abiertos al público. La base de datos sin acceso desde internet, únicamente desde el servidor de la aplicación.
 - El endpoint de avisos `/api/avisos` abierto solo a las IP de la pasarela, si el proveedor las publica, además de la verificación de firma.
-- Administración del servidor por VPN o con acceso SSH por llave, nunca con contraseña.
+- Administración del servidor por VPN o SSH con llave, nunca con contraseña.
 
-**Clave secreta de la pasarela.** Nunca en el código ni en el repositorio. Se guarda en el gestor de secretos del proveedor (AWS Secrets Manager o Azure Key Vault) y la aplicación la recibe como variable de entorno al arrancar, como ya hace este proyecto con `WEBHOOK_SECRET`. Solo tecnología tiene acceso a ese gestor, y la clave se rota si alguien que la conocía deja la empresa o si hay sospecha de filtración.
+**Clave secreta de la pasarela.** Nunca en el código ni en el repositorio: en el gestor de secretos del proveedor (AWS Secrets Manager o Azure Key Vault), entregada a la aplicación como variable de entorno, como ya hace este proyecto con `WEBHOOK_SECRET`. Solo tecnología accede al gestor, y la clave se rota si hay sospecha de filtración o sale alguien que la conocía.
 
 ### 2. Respaldos
 
@@ -55,32 +55,21 @@ Un respaldo que nunca se ha restaurado no está comprobado.
 **Recomendación: construir el ERP sobre Odoo Community** e integrar el módulo de logística existente, no construirlo desde cero ni tomar ese módulo como base.
 
 **Por qué:**
-- **Tiempo.** En 4 meses y con una sola persona de tecnología no es realista construir contabilidad, facturación, compras, inventario y nómina desde cero. Odoo ya trae esos módulos probados por miles de empresas.
-- **Multiempresa y multimoneda.** Odoo maneja varias empresas en una sola base, con monedas distintas (USD, COP, PEN), consolidación y operaciones entre empresas. Es justo el caso de 7 empresas en 3 países.
-- **Localización.** Hay localizaciones para Ecuador, Colombia y Perú (plan de cuentas, impuestos y factura electrónica). Hay que revisarlas una por una, pero ahorran meses de trabajo.
-- **Una sola persona.** Con Odoo, esa persona configura y adapta en lugar de mantener un sistema completo. Además, si se va, es más fácil conseguir reemplazo con experiencia en Odoo que alguien que aprenda un sistema propio.
-- **Costo.** La edición Community no tiene licencia por usuario.
+- **Tiempo:** en 4 meses y con una sola persona no es realista construir contabilidad, facturación, compras, inventario y nómina desde cero. Odoo ya los trae probados.
+- **Multiempresa y multimoneda:** maneja las 7 empresas en una sola base, con USD, COP y PEN, consolidación y operaciones entre empresas.
+- **Localización:** existen localizaciones para Ecuador, Colombia y Perú (plan de cuentas, impuestos, factura electrónica).
+- **Una sola persona:** configura y adapta en lugar de mantener un sistema propio, y si se va, es más fácil encontrar reemplazo con experiencia en Odoo.
+- **Costo:** Community no cobra licencia por usuario.
 
-**Por qué no construir sobre el módulo de logística:** un módulo interno de logística no tiene contabilidad, impuestos ni facturación electrónica. Construir el ERP sobre él sería desarrollar desde cero, pero condicionado por un diseño pensado para otra cosa.
+**El módulo de logística:** no tiene contabilidad ni facturación, así que construir sobre él sería desarrollar desde cero. Lo analizaría: si Odoo Inventario cubre lo mismo, migraría sus datos y lo retiraría; si tiene procesos propios valiosos, lo integraría por API o lo pasaría a un módulo de Odoo.
 
-**Qué hacer con el módulo de logística:** analizar qué resuelve que Odoo no tenga. Si Odoo Inventario cubre lo mismo, migrar sus datos y retirarlo. Si tiene procesos propios valiosos, integrarlo con Odoo por API o reescribir esa parte como módulo de Odoo.
+**Plan:** empresa piloto en Ecuador los dos primeros meses, Colombia y Perú en el tercero, y capacitación y salida en vivo en el cuarto.
 
-**Plan tentativo de 4 meses:**
-1. Mes 1: levantamiento de procesos, instalación, empresas, monedas y plan de cuentas; empezar por una empresa piloto en Ecuador.
-2. Mes 2: contabilidad, facturación electrónica, compras y ventas del piloto; análisis del módulo de logística.
-3. Mes 3: extender a Colombia y Perú; inventario y logística; migración de saldos.
-4. Mes 4: capacitación, paralelo con el sistema anterior y salida en vivo por país.
-
-**Riesgos y cómo mitigarlos:**
-
-| Riesgo | Mitigación |
-|---|---|
-| Facturación electrónica de cada país (SRI, DIAN, SUNAT): en Community algunas localizaciones son de la comunidad (OCA) o requieren un proveedor | Validarla primero, en el mes 1, con una factura real de prueba por país; presupuestar un proveedor de facturación si hace falta |
-| Una sola persona: dependencia total y riesgo si se enferma o renuncia | Documentar cada configuración, código en repositorio, respaldos automáticos y, si es posible, un partner de Odoo para soporte puntual |
-| Querer personalizar todo como el sistema anterior | Adaptar procesos a Odoo y desarrollar solo lo que realmente diferencie al negocio |
-| Plazo de 4 meses ajustado | Salir por etapas (empresa piloto primero) en lugar de las 7 a la vez |
-| Migración de datos sucios | Limpiar maestros (clientes, productos, saldos) antes de importarlos, con validación del área contable |
-| Actualizaciones de versión de Odoo | Personalizaciones en módulos propios, sin tocar el código base, para poder actualizar |
+**Riesgos:**
+1. **Facturación electrónica** (SRI, DIAN, SUNAT): en Community algunas localizaciones son de la comunidad o requieren proveedor. La validaría el primer mes con una factura real por país.
+2. **Dependencia de una sola persona:** documentar, código en repositorio, respaldos automáticos y un partner de Odoo para soporte puntual.
+3. **Querer personalizar todo:** adaptar procesos a Odoo y desarrollar solo lo que diferencie al negocio, en módulos propios para poder actualizar de versión.
+4. **Plazo ajustado y datos sucios:** salir por etapas y limpiar clientes, productos y saldos antes de migrarlos.
 
 ## Parte 4: soporte técnico
 
