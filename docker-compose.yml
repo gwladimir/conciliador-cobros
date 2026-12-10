@@ -20,6 +20,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://conciliador:${DB_PASSWORD:-conciliador}@db:5432/conciliador
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-sudcorp-prueba-2026}
+      ACCOUNT_DEBIT: ${ACCOUNT_DEBIT:-1.1.02 Bancos - Pasarela de pagos}
+      ACCOUNT_CREDIT: ${ACCOUNT_CREDIT:-1.1.03 Cuentas por cobrar clientes}
+      DISPLAY_TIMEZONE: ${DISPLAY_TIMEZONE:-America/Guayaquil}
     depends_on:
       db:
         condition: service_healthy
