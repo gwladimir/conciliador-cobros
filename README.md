@@ -24,6 +24,29 @@ La primera vez la aplicación carga automáticamente los archivos `facturas.csv`
 
 Para detenerla: `Ctrl + C` en la terminal. Para borrar también la base de datos: `docker compose down -v`.
 
+### Si Docker no arranca en Windows
+
+En una computadora donde Docker Desktop se instala por primera vez, puede aparecer el mensaje **"Virtual Machine Platform is not enabled"** y el estado **Engine stopped**. Windows trae apagada una función que Docker necesita. Para activarla:
+
+1. Abrir **PowerShell como administrador** (Inicio → escribir PowerShell → clic derecho → Ejecutar como administrador).
+2. Ejecutar:
+
+   ```powershell
+   Enable-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -NoRestart; wsl --install --no-distribution
+   ```
+
+3. **Reiniciar Windows** (obligatorio) y volver a abrir Docker Desktop hasta que diga **Engine running**.
+
+Si después aparece un mensaje sobre *virtualization* o *BIOS*, hay que activar la virtualización en la configuración del equipo (BIOS/UEFI), según el fabricante.
+
+Otros casos:
+
+| Mensaje | Solución |
+|---|---|
+| `port is already allocated` (puerto 8000 ocupado) | Cerrar el programa que usa el puerto 8000, o cambiar en `docker-compose.yml` la línea `"8000:8000"` por `"8080:8000"` y abrir http://localhost:8080 |
+| `docker: command not found` o `no se reconoce` | Docker Desktop no está instalado o no está abierto |
+| En Mac, `./iniciar.sh: Permission denied` | Ejecutar `docker compose up --build` directamente |
+
 ### Qué se ve en la pantalla
 
 | Sección | Contenido |
