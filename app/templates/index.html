@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conciliador de cobros - Sudcorp</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; margin: 0; background: #f4f6f8; color: #1f2933; }
+  header { background: #1f3a5f; color: #fff; padding: 18px 32px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; opacity: .85; font-size: 14px; }
+  main { padding: 24px 32px; max-width: 1280px; margin: auto; }
+  section { background: #fff; border-radius: 8px; padding: 18px 22px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #e4e7eb; vertical-align: top; }
+  th { background: #f0f3f6; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { padding: 3px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; white-space: nowrap; }
+  .Pagada { background: #d3f9d8; color: #2b8a3e; }
+  .Pago.parcial { background: #fff3bf; color: #a35f00; }
+  .Pendiente { background: #e9ecef; color: #495057; }
+  .Pago.en.exceso { background: #d0ebff; color: #1864ab; }
+  .Observada { background: #ffe3e3; color: #c92a2a; }
+  .aceptado { color: #2b8a3e; font-weight: bold; }
+  .duplicado { color: #a35f00; font-weight: bold; }
+  .rechazado { color: #c92a2a; font-weight: bold; }
+  .msg { background: #e7f5ff; border-left: 4px solid #1c7ed6; padding: 10px 14px; margin-bottom: 20px; }
+  form { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; }
+  label { font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+  button, .button { background: #1f3a5f; color: #fff; border: 0; padding: 9px 16px; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 14px; }
+  .totals { display: flex; gap: 16px; flex-wrap: wrap; }
+  .card { flex: 1; min-width: 220px; border: 1px solid #e4e7eb; border-radius: 8px; padding: 12px 16px; }
+  .card h3 { margin: 0 0 8px; font-size: 16px; }
+  .card div { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; }
+  .detail { color: #52606d; font-size: 12px; }
+  ul { margin: 0; padding-left: 18px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Conciliador de cobros</h1>
+  <p>Cruce de los cobros de la pasarela de pagos con las facturas de Sudcorp Ecuador, Colombia y Perú</p>
+</header>
+<main>
+  {% if message %}<div class="msg">{{ message }}</div>{% endif %}
+
+  <section>
+    <h2>1. Cargar archivos</h2>
+    <form action="/conciliar" method="post" enctype="multipart/form-data">
+      <label>Facturas (facturas.csv)<input type="file" name="facturas" accept=".csv" required></label>
+      <label>Pagos (pagos.csv)<input type="file" name="pagos" accept=".csv" required></label>
+      <button type="submit">Conciliar</button>
+      <a class="button" href="/resultado.csv">Descargar resultado.csv</a>
+    </form>
+  </section>
+
+  <section>
+    <h2>2. Totales por moneda</h2>
+    <div class="totals">
+      {% for t in result.totals %}
+      <div class="card">
+        <h3>{{ t.currency }}</h3>
+        <div><span>Total facturado</span><strong>{{ "{:,.2f}".format(t.invoiced) }}</strong></div>
+        <div><span>Total cobrado</span><strong>{{ "{:,.2f}".format(t.collected) }}</strong></div>
+        <div><span>Total comisiones</span><strong>{{ "{:,.2f}".format(t.fees) }}</strong></div>
+        <div><span>Saldo pendiente por cobrar</span><strong>{{ "{:,.2f}".format(t.pending) }}</strong></div>
+        <div><span>Pagos sin factura</span><strong>{{ "{:,.2f}".format(t.not_applied) }}</strong></div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Estado de las facturas</h2>
+    <table>
+      <tr><th>Factura</th><th>Empresa</th><th>Cliente</th><th>Moneda</th><th class="num">Monto</th>
+          <th class="num">Cobrado</th><th class="num">Comisión</th><th class="num">Saldo</th><th>Estado</th><th>Detalle</th></tr>
+      {% for r in result.invoices %}
+      <tr>
+        <td>{{ r.number }}</td><td>{{ r.company }}</td><td>{{ r.customer }}</td><td>{{ r.currency }}</td>
+        <td class="num">{{ "{:,.2f}".format(r.amount) }}</td><td class="num">{{ "{:,.2f}".format(r.collected) }}</td>
+        <td class="num">{{ "{:,.2f}".format(r.fees) }}</td><td class="num">{{ "{:,.2f}".format(r.balance) }}</td>
+        <td><span class="badge {{ r.status }}">{{ r.status }}</span></td>
+        <td class="detail">{{ r.details | join(" · ") }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Pagos que no corresponden a ninguna factura</h2>
+    {% if result.unmatched_payments %}
+    <table>
+      <tr><th>Transacción</th><th>Fecha</th><th>Referencia recibida</th><th>Moneda</th><th class="num">Monto</th><th>Estado</th></tr>
+      {% for p in result.unmatched_payments %}
+      <tr><td>{{ p.transaction_id }}</td><td>{{ p.date }}</td><td>{{ p.reference }}</td><td>{{ p.currency }}</td>
+          <td class="num">{{ "{:,.2f}".format(p.amount) }}</td><td>{{ p.status }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p>No hay pagos sin factura.</p>{% endif %}
+  </section>
+
+  {% if result.notes %}
+  <section>
+    <h2>5. Observaciones de los archivos</h2>
+    <ul>{% for n in result.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>6. Avisos de pago recibidos</h2>
+    {% if notices %}
+    <table>
+      <tr><th>#</th><th>Recibido</th><th>Transacción</th><th>Resultado</th><th>Detalle</th></tr>
+      {% for n in notices %}
+      <tr><td>{{ n.id }}</td><td>{{ n.recibido[:19] | replace("T", " ") }}</td><td>{{ n.transaccion or "-" }}</td>
+          <td class="{{ n.resultado }}">{{ n.resultado }}</td><td class="detail">{{ n.detalle }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p>Aún no se han recibido avisos. Se envían por POST a <code>/api/avisos</code>.</p>{% endif %}
+  </section>
+</main>
+</body>
+</html>
