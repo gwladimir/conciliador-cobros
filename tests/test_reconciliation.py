@@ -87,3 +87,66 @@ def test_invalid_rows_are_reported():
     invoices, errors = read_invoices("factura,empresa,pais,cliente,moneda,monto,fecha_emision\n"
                                      "A-1,X,EC,C,USD,abc,2026-11-01\n")
     assert invoices == [] and len(errors) == 1
+
+
+# ------------------------------------------------------------
+# TESTS - VALIDACIÓN DE ARCHIVOS
+# ------------------------------------------------------------
+INVOICE_HEADER = "factura,empresa,pais,cliente,moneda,monto,fecha_emision\n"
+PAYMENT_HEADER = "transaccion,fecha,referencia,moneda,monto,estado,comision\n"
+
+
+def test_excel_spanish_csv_with_semicolon_and_windows_encoding():
+    """Acepta un CSV guardado por Excel en español: separador ';' y codificación Windows."""
+    content = ("factura;empresa;pais;cliente;moneda;monto;fecha_emision\n"
+               "A-1;Sudcorp Perú;PE;Café SAC;PEN;1.150,50;06/11/2026\n").encode("cp1252")
+    invoices, errors = read_invoices(content)
+    assert errors == []
+    assert invoices[0]["customer"] == "Café SAC"
+    assert str(invoices[0]["amount"]) == "1150.50"
+    assert invoices[0]["issue_date"] == "2026-11-06"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("1150.00", "1150.00"), ("1,150.00", "1150.00"), ("1.150,00", "1150.00"),
+    ("40,50", "40.50"), ("3,850,000", "3850000"), ("3.850.000", "3850000"), ("-1150.00", "-1150.00"),
+])
+def test_amount_formats(text, expected):
+    """Interpreta montos con coma decimal y separadores de miles."""
+    from app.services.csv_reader import parse_amount
+    assert str(parse_amount(text)) == expected
+
+
+@pytest.mark.parametrize("text", ["abc", "", "NaN", "Infinity"])
+def test_invalid_amounts(text):
+    """Rechaza montos que no son números."""
+    from app.services.csv_reader import parse_amount
+    assert parse_amount(text) is None
+
+
+def test_swapped_files_are_rejected():
+    """Si se sube pagos.csv en el campo de facturas, se informa que faltan columnas."""
+    with pytest.raises(ValueError, match="no tiene las columnas"):
+        read_invoices(PAYMENT_HEADER + "TX-1,2026-11-01,A-1,USD,10,aprobado,0\n")
+
+
+def test_excel_file_is_rejected():
+    """Un archivo .xlsx se rechaza pidiendo guardarlo como CSV."""
+    with pytest.raises(ValueError, match="debe ser CSV"):
+        read_payments(b"PK\x03\x04contenido-binario")
+
+
+def test_empty_file_is_rejected():
+    """Un archivo solo con encabezados se rechaza."""
+    with pytest.raises(ValueError, match="no tiene datos"):
+        read_payments(PAYMENT_HEADER)
+
+
+def test_invalid_currency_and_date_rows_are_reported():
+    """Las filas con moneda o fecha inválidas se informan y no se procesan."""
+    payments, errors = read_payments(PAYMENT_HEADER
+                                     + "TX-1,2026-11-01,A-1,DOLAR,10,aprobado,0\n"
+                                     + "TX-2,31-31-2026,A-1,USD,10,aprobado,0\n"
+                                     + "TX-3,2026-11-01,A-1,USD,10,aprobado,0\n")
+    assert [p["transaction_id"] for p in payments] == ["TX-3"]
+    assert len(errors) == 2

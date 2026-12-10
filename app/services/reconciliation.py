@@ -125,7 +125,7 @@ def _apply_payment(invoice, payment):
     if payment["status"] == PAYMENT_REFUND:
         invoice["collected"] -= abs(payment["amount"])
         invoice["refunded"] = True
-        invoice["details"].append("%s reembolso de %s" % (tx, abs(payment["amount"])))
+        invoice["details"].append("%s reembolso de {:,.2f}".format(abs(payment["amount"])) % tx)
         return
     if payment["amount"] <= 0:
         invoice["observations"].append("%s aprobado con monto no positivo" % tx)
@@ -153,7 +153,7 @@ def _resolve_status(invoice):
         return _with_status(invoice, STATUS_PARTIAL, [])
     if collected == amount:
         return _with_status(invoice, STATUS_PAID, [])
-    return _with_status(invoice, STATUS_OVERPAID, ["Exceso de %s" % (collected - amount)])
+    return _with_status(invoice, STATUS_OVERPAID, ["Exceso de {:,.2f}".format(collected - amount)])
 
 
 def _with_status(invoice, status, reasons):

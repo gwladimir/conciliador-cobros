@@ -18,8 +18,7 @@ def main(argv=None):
     parser.add_argument("pagos")
     parser.add_argument("-o", "--salida", default="resultado.csv")
     args = parser.parse_args(argv)
-    with open(args.facturas, encoding="utf-8-sig") as invoices_file, \
-            open(args.pagos, encoding="utf-8-sig") as payments_file:
+    with open(args.facturas, "rb") as invoices_file, open(args.pagos, "rb") as payments_file:
         invoices, invoice_errors = read_invoices(invoices_file.read())
         payments, payment_errors = read_payments(payments_file.read())
     result = reconcile(invoices, payments)
