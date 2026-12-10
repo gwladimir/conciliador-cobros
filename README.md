@@ -17,7 +17,7 @@ Postulante: Wladimir Gualoto – Prueba técnica para Analista Senior de Desarro
    docker compose up --build
    ```
 
-   En Windows también se puede hacer doble clic en `iniciar.bat`; en Linux o Mac, ejecutar `./iniciar.sh`.
+   En Windows también se puede hacer doble clic en `iniciar.bat`; en Linux o Mac, ejecutar `./iniciar.sh`. En Windows, Docker Desktop debe estar abierto (ícono de la ballena en la barra de tareas) antes de ejecutar el comando.
 3. Abrir en el navegador: **http://localhost:8000**
 
 La primera vez la aplicación carga automáticamente los archivos `facturas.csv` y `pagos.csv` del enunciado, así que la pantalla ya muestra la conciliación.
@@ -34,6 +34,7 @@ Para detenerla: `Ctrl + C` en la terminal. Para borrar también la base de datos
 | 4. Pagos sin factura | Cobros cuya referencia no existe |
 | 5. Observaciones | Problemas encontrados en los archivos (por ejemplo, transacciones repetidas) |
 | 6. Avisos recibidos | Historial de avisos con su resultado: aceptado, duplicado o rechazado |
+| 7. Enviar un aviso de prueba | Formulario para enviar los avisos del enunciado (u otros) sin usar la consola |
 
 ### Probar con otros archivos
 
@@ -46,7 +47,21 @@ Para detenerla: `Ctrl + C` en la terminal. Para borrar también la base de datos
 
   Sin Docker: `python -m app.cli ruta/facturas.csv ruta/pagos.csv -o resultado.csv`
 
-Los archivos deben tener los mismos encabezados que los del enunciado. Se toleran espacios, mayúsculas/minúsculas, BOM de Excel, líneas vacías y coma decimal.
+Los archivos deben tener los mismos encabezados que los del enunciado (en cualquier orden).
+
+**Validaciones de los archivos:**
+
+| Situación | Qué hace la aplicación |
+|---|---|
+| CSV guardado desde Excel en español (separador `;`, codificación de Windows, BOM) | Lo lee normalmente |
+| Montos `1150.00`, `1,150.00`, `1.150,00`, `40,50`, `3,850,000` | Los interpreta correctamente |
+| Fechas `2026-11-04` o `04/11/2026` | Las acepta |
+| Espacios, minúsculas o líneas vacías | Se limpian (`pe-f001-0333 ` → `PE-F001-0333`) |
+| Archivos subidos al revés o con columnas faltantes | No carga nada y dice qué columnas faltan |
+| Archivo Excel (`.xlsx`, `.xls`) o PDF | No carga nada y pide guardarlo como CSV |
+| Archivo sin datos | No carga nada y lo informa |
+| Fila con monto, moneda o fecha inválidos | Omite esa fila e informa su número de línea en Observaciones |
+| Transacción repetida | La cuenta una sola vez e informa la observación |
 
 ### Ejecutar sin Docker (opcional)
 
@@ -60,13 +75,28 @@ python -m flask --app wsgi run --port 8000
 
 Sin la variable `DATABASE_URL` se usa una base SQLite local (`conciliador.db`).
 
+### Configuración
+
+Nada sensible está escrito en el código: todo se configura con variables de entorno. Para cambiarlas, copiar `.env.example` como `.env`, editar los valores y volver a ejecutar `docker compose up --build`. Sin `.env`, se usan los valores de la prueba.
+
+| Variable | Para qué sirve | Valor por defecto |
+|---|---|---|
+| `WEBHOOK_SECRET` | Clave secreta para verificar la firma de los avisos | `sudcorp-prueba-2026` (la del enunciado) |
+| `DB_PASSWORD` | Contraseña de PostgreSQL | `conciliador` |
+| `DATABASE_URL` | Conexión a la base de datos (Docker la arma sola) | PostgreSQL en Docker; SQLite sin Docker |
+| `ACCOUNT_DEBIT` | Cuenta al debe del asiento de cobro | `1.1.02 Bancos - Pasarela de pagos` |
+| `ACCOUNT_CREDIT` | Cuenta al haber del asiento de cobro | `1.1.03 Cuentas por cobrar clientes` |
+| `DISPLAY_TIMEZONE` | Zona horaria para mostrar la hora de los avisos | `America/Guayaquil` |
+
+La clave de la prueba va como valor por defecto solo para que el proyecto funcione sin configuración. En producción se guardaría en un gestor de secretos (ver Parte 3) y `.env` está excluido del repositorio.
+
 ### Pruebas automáticas
 
 ```bash
 docker compose run --rm app python -m pytest -q
 ```
 
-Resultado: 18 pruebas correctas (estados de las 10 facturas, pagos sin factura, duplicados, totales, datos desordenados y los tres avisos).
+Resultado: 34 pruebas correctas (estados de las 10 facturas, pagos sin factura, duplicados, totales, validación de archivos y formatos, y los tres avisos).
 
 ---
 
@@ -134,7 +164,17 @@ curl -X POST http://localhost:8000/api/avisos \
   --data-binary @data/aviso3.json
 ```
 
-En Windows (PowerShell) se puede usar `curl.exe` con los mismos parámetros.
+**En Windows** (PowerShell o CMD), los mismos comandos en una sola línea, con `curl.exe`, que viene incluido en Windows 10 y 11:
+
+```powershell
+curl.exe -X POST http://localhost:8000/api/avisos -H "Content-Type: application/json" -H "X-Firma: a8e551e20f83ae7355dda46020063f2bd25b8f89227ff51ca001c8a7f6d89c30" --data-binary "@data/aviso1.json"
+curl.exe -X POST http://localhost:8000/api/avisos -H "Content-Type: application/json" -H "X-Firma: a8e551e20f83ae7355dda46020063f2bd25b8f89227ff51ca001c8a7f6d89c30" --data-binary "@data/aviso1.json"
+curl.exe -X POST http://localhost:8000/api/avisos -H "Content-Type: application/json" -H "X-Firma: f8013a32cf5950d670224038755a7aa776ab9dfb526c30b54e828ec0467caaf5" --data-binary "@data/aviso3.json"
+```
+
+Se usa `curl.exe` y no `curl` porque en PowerShell `curl` es un alias de otro comando.
+
+**Sin consola:** en la pantalla, sección 7, los botones **Cargar Aviso 1 (y 2)** y **Cargar Aviso 3** llenan el contenido y la firma; luego **Enviar aviso** muestra la respuesta. Enviar el Aviso 1 dos veces reproduce el Aviso 2.
 
 ### Respuestas obtenidas
 
@@ -194,7 +234,9 @@ La firma enviada corresponde al mismo aviso con monto **760000**, pero el conten
 - Parte 2: endpoint con verificación de firma HMAC-SHA256, control de duplicados persistente, asiento contable, nuevo estado de la factura e historial de avisos en la base de datos.
 - Parte 3: `Dockerfile` y `docker-compose.yml` (aplicación + PostgreSQL) y respuestas escritas.
 - Partes 4 y 5: respuestas escritas.
-- 18 pruebas automáticas.
+- Validación de formatos y de archivos incorrectos.
+- Formulario en la pantalla para enviar avisos de prueba.
+- 34 pruebas automáticas.
 
 **Pendiente o fuera de alcance:**
 
