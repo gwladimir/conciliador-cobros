@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: conciliador
+      POSTGRES_USER: conciliador
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-conciliador}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conciliador -d conciliador"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://conciliador:${DB_PASSWORD:-conciliador}@db:5432/conciliador
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-sudcorp-prueba-2026}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:
