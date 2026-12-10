@@ -35,6 +35,9 @@
   .card div { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; }
   .detail { color: #52606d; font-size: 12px; }
   ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .notice-form label { width: 100%; }
+  .notice-form textarea, .notice-form input { width: 100%; font-family: monospace; font-size: 13px; padding: 6px; box-sizing: border-box; }
+  .result { background: #1f2933; color: #e4e7eb; padding: 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -112,14 +115,90 @@
     <h2>6. Avisos de pago recibidos</h2>
     {% if notices %}
     <table>
-      <tr><th>#</th><th>Recibido</th><th>Transacción</th><th>Resultado</th><th>Detalle</th></tr>
+      <tr><th>#</th><th>Recibido (hora de Ecuador)</th><th>Transacción</th><th>Resultado</th><th>Detalle</th></tr>
       {% for n in notices %}
       <tr><td>{{ n.id }}</td><td>{{ n.recibido[:19] | replace("T", " ") }}</td><td>{{ n.transaccion or "-" }}</td>
           <td class="{{ n.resultado }}">{{ n.resultado }}</td><td class="detail">{{ n.detalle }}</td></tr>
       {% endfor %}
     </table>
-    {% else %}<p>Aún no se han recibido avisos. Se envían por POST a <code>/api/avisos</code>.</p>{% endif %}
+    {% else %}<p>Aún no se han recibido avisos. Se envían por POST a <code>/api/avisos</code> o con el formulario de abajo.</p>{% endif %}
+  </section>
+
+  <section>
+    <h2>7. Enviar un aviso de pago de prueba</h2>
+    <p class="detail">Simula lo que envía la pasarela: el contenido del aviso (JSON) y su firma. Use los botones para cargar los avisos del enunciado.</p>
+    <p>
+      <button type="button" onclick="fillNotice(1)">Cargar Aviso 1 (y 2)</button>
+      <button type="button" onclick="fillNotice(3)">Cargar Aviso 3</button>
+    </p>
+    <div class="notice-form">
+      <label>Contenido del aviso (JSON)<textarea id="notice-body" rows="3"></textarea></label>
+      <label>Firma (encabezado X-Firma)<input id="notice-signature" type="text"></label>
+      <p><button type="button" onclick="sendNotice()">Enviar aviso</button></p>
+    </div>
+    <pre id="notice-result" class="result" hidden></pre>
   </section>
 </main>
+<script>
+  var SAMPLE_NOTICES = {
+    1: {
+      body: '{"transaccion":"TX-90013","referencia":"EC-001-001-000104","moneda":"USD","monto":95.20,"estado":"aprobado","fecha":"2026-11-25"}',
+      signature: "a8e551e20f83ae7355dda46020063f2bd25b8f89227ff51ca001c8a7f6d89c30"
+    },
+    3: {
+      body: '{"transaccion":"TX-90014","referencia":"CO-FE-2047","moneda":"COP","monto":76000,"estado":"aprobado","fecha":"2026-11-26"}',
+      signature: "f8013a32cf5950d670224038755a7aa776ab9dfb526c30b54e828ec0467caaf5"
+    }
+  };
+
+  function showLastResult() {
+    var text = null;
+    try {
+      text = sessionStorage.getItem("lastNoticeResult");
+      sessionStorage.removeItem("lastNoticeResult");
+    } catch (error) {
+      return;
+    }
+    if (!text) {
+      return;
+    }
+    var result = document.getElementById("notice-result");
+    result.textContent = text;
+    result.hidden = false;
+    result.scrollIntoView({behavior: "smooth", block: "center"});
+  }
+
+  showLastResult();
+
+  function fillNotice(number) {
+    document.getElementById("notice-body").value = SAMPLE_NOTICES[number].body;
+    document.getElementById("notice-signature").value = SAMPLE_NOTICES[number].signature;
+  }
+
+  function sendNotice() {
+    var result = document.getElementById("notice-result");
+    fetch("/api/avisos", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Firma": document.getElementById("notice-signature").value.trim()},
+      body: document.getElementById("notice-body").value.trim()
+    })
+      .then(function (response) {
+        return response.json().then(function (data) {
+          var text = "HTTP " + response.status + " - " + data.resultado.toUpperCase() + "\n\n" + JSON.stringify(data, null, 2);
+          try {
+            sessionStorage.setItem("lastNoticeResult", text);
+            window.location.reload();
+          } catch (error) {
+            result.textContent = text;
+            result.hidden = false;
+          }
+        });
+      })
+      .catch(function () {
+        result.textContent = "No se pudo enviar el aviso. Verifique que la aplicación esté en ejecución.";
+        result.hidden = false;
+      });
+  }
+</script>
 </body>
 </html>

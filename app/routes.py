@@ -29,7 +29,7 @@ def upload_files():
     invoices_file = request.files.get("facturas")
     payments_file = request.files.get("pagos")
     if not invoices_file or not payments_file or not invoices_file.filename or not payments_file.filename:
-        return redirect(url_for("main.index", mensaje="Selecciona los dos archivos: facturas y pagos"))
+        return redirect(url_for("main.index", mensaje="Seleccione los dos archivos: facturas y pagos"))
     try:
         load_files(invoices_file.read(), payments_file.read())
     except (ValueError, UnicodeDecodeError) as error:

@@ -4,6 +4,8 @@ import hashlib
 import hmac
 import json
 import logging
+from datetime import timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
 
@@ -69,13 +71,20 @@ def process_notice(raw_body, signature):
 def list_notices():
     """Devuelve los avisos recibidos, del más reciente al más antiguo."""
     notices = Session().query(Notice).order_by(Notice.id.desc())
-    return [{"id": n.id, "recibido": n.received_at.isoformat(), "transaccion": n.transaction_id,
+    return [{"id": n.id, "recibido": _local_time(n.received_at), "transaccion": n.transaction_id,
              "resultado": n.result, "detalle": n.detail} for n in notices]
 
 
 # ------------------------------------------------------------
 # PRIVATE HELPERS
 # ------------------------------------------------------------
+def _local_time(value):
+    """Convierte la fecha de recepción guardada en UTC a la zona horaria configurada."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(ZoneInfo(config.DISPLAY_TIMEZONE)).isoformat()
+
+
 def _parse_payload(raw_body):
     """Lee el JSON del aviso y valida que tenga los campos requeridos."""
     try:
